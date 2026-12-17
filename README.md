@@ -3,6 +3,8 @@
 **Local-first control center for managing multiple Muse accounts, DSH bridge sessions, weekly quota, shared agent memory and direct AI video generation.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/zihanzhang590-create/muse-hub?display_name=tag)](https://github.com/zihanzhang590-create/muse-hub/releases)
+[![CI](https://github.com/zihanzhang590-create/muse-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/zihanzhang590-create/muse-hub/actions/workflows/ci.yml)
 ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB)
 ![Platform Windows](https://img.shields.io/badge/Platform-Windows-0078D4)
 ![Local-first](https://img.shields.io/badge/Privacy-Local--first-success)
@@ -50,6 +52,10 @@ Muse Hub 是一个运行在本机的轻量控制台：把一个 **Muse 账号**�
 ### English overview
 
 Muse Hub is a local-first, single-machine web console and CLI for orchestrating multiple Muse accounts with DeepSeek Harness bridge sessions. It maps short aliases to sessions, dispatches and polls messages, shows per-account weekly quota, optionally injects a shared Git knowledge base as a boot protocol, and exposes a direct video-generation workbench backed by a self-hosted `muse2api` upstream. Credentials stay on your machine in git-ignored runtime files.
+
+![Muse Hub 控制台预览（演示数据）](docs/images/dashboard.png)
+
+<p align="center"><sub>本地控制台预览 · 图中为演示数据</sub></p>
 
 ---
 
