@@ -1,0 +1,39 @@
+# ---- Runtime state and personal data ----
+accounts.json
+state.json
+jobs.json
+credentials.json
+video_accounts.json
+video_jobs.json
+shared.json
+browser-profiles/
+muse2api-profiles/
+video_media/
+shared-library/
+data/
+tmp/
+
+# ---- Local secrets / config ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.token
+*.cookies
+*cookie*.json
+
+# ---- Third-party upstream clone (install it yourself, never commit it) ----
+vendor/
+
+# ---- Build / logs / caches ----
+__pycache__/
+*.py[cod]
+*.log
+.venv/
+venv/
+.pytest_cache/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

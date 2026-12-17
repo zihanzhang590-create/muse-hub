@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "enabled": false,
+  "repo": "https://github.com/your-org/your-muse-memory",
+  "branch": "main",
+  "boot_path": "BOOT.md",
+  "memory_path": "memory/MEMORY.md",
+  "local_path": "shared-library",
+  "inject_on_dispatch": true,
+  "inject_on_send": false,
+  "boot_on_new": true
+}
