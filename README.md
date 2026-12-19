@@ -1,6 +1,8 @@
 # Muse Hub
 
-**Local-first control center for managing multiple Muse accounts, DSH bridge sessions, weekly quota, shared agent memory and direct AI video generation.**
+**把多个 Muse 账号，管成一个群。**
+
+*Local-first group console for multiple Muse accounts — invite members, dispatch tasks, track weekly quota, share agent memory, and generate video from one local dashboard.*
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/zihanzhang590-create/muse-hub?display_name=tag)](https://github.com/zihanzhang590-create/muse-hub/releases)
@@ -9,7 +11,16 @@
 ![Platform Windows](https://img.shields.io/badge/Platform-Windows-0078D4)
 ![Local-first](https://img.shields.io/badge/Privacy-Local--first-success)
 
-Muse Hub 是一个运行在本机的轻量控制台：把一个 **Muse 账号**、一个 **DeepSeek Harness (DSH) 桥接会话**、一个 **别名** 和独立的浏览器资料绑定在一起。DSH 只需要记住短别名，就能选号发消息、按任务派单、轮询回复、查看 Muse 周额度，并把提示词直接交给视频上游生成视频，不再依赖人工在聊天窗口之间来回传话。
+Muse Hub 是一个运行在本机的轻量控制台，用「群聊」的方式管理多个 Muse 账号：**你是群主，定方向；DeepSeek Harness (DSH) 是管理员，维护成员、转达消息；每一位 Muse 都是一张成员卡**——会话、状态、周额度、视频通道和最近回复，一眼看清。
+
+每个成员把 **Muse 账号、DSH 桥接会话、短别名和独立浏览器资料** 绑定在一起。DSH 只需要记住别名，就能选号发消息、按任务派单、轮询回复、查看周额度，并把提示词直接交给视频上游生成视频——不再依赖人工在聊天窗口之间来回传话。
+
+- **邀请入群**：一次完成备注名、别名、登录方式（本机客户端 / Cookie-Editor / 专属浏览器）、角色与 DSH 对话开通
+- **成员维护**：设为默认、暂停/启用、移出群聊、更新登录；按额度特征检测疑似重复成员并一键合并
+- **视频工作台**：按成员锁定上游账号生成视频，任务卡片支持提示词展开/复制/回填、下载与删除，成片自动缓存回放
+- **周额度一目了然**：进度条、剩余百分比、重置时间与额外额度，视频成员可直接查询，不依赖本机客户端登录态
+- **共享记忆与技能**：所有成员启动/派单时自动注入统一的 Git 知识库入口（`BOOT.md` → 记忆 → 技能）
+- **双入口**：全部能力同时提供 CLI 与本地 HTTP API，面板、DSH 与脚本共用
 
 > 本项目只管理本机已有的登录态，不存储 Muse 密码或 DSH launch token。所有缓存、Cookie 和浏览器资料都被 `.gitignore` 排除，不会进入 Git 仓库。
 
@@ -51,7 +62,7 @@ Muse Hub 是一个运行在本机的轻量控制台：把一个 **Muse 账号**�
 
 ### English overview
 
-Muse Hub is a local-first, single-machine web console and CLI for orchestrating multiple Muse accounts with DeepSeek Harness bridge sessions. It maps short aliases to sessions, dispatches and polls messages, shows per-account weekly quota, optionally injects a shared Git knowledge base as a boot protocol, and exposes a direct video-generation workbench backed by a self-hosted `muse2api` upstream. Credentials stay on your machine in git-ignored runtime files.
+Muse Hub is a local-first, single-machine web console and CLI that manages multiple Muse accounts like a group chat: you set the direction, DeepSeek Harness administers the members, and each Muse account is a member card with its session, status, weekly quota, video channel and latest reply. Invite members in one step, merge duplicates, dispatch and poll messages by short alias, optionally inject a shared Git knowledge base as a boot protocol, and generate video per member through a self-hosted `muse2api` upstream. Credentials stay on your machine in git-ignored runtime files.
 
 ![Muse Hub 控制台预览（演示数据）](docs/images/dashboard.png)
 
