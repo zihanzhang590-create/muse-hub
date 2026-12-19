@@ -46,7 +46,8 @@ muse_hub.py
 - `status` 为 `active` / `paused`；暂停账号不参与 `auto` 与 `all` 路由。
 - `state.json` 为每个别名保存独立游标 `cursor`、`last_checked`、`last_reply`。
 - `jobs.json` 以 `alias:job` 为键记录派单状态，避免重复派单。
-- 仅由视频工作台导入、尚未建立 DSH 会话的别名保存在 `video_accounts.json`，仍会合并进面板账号列表（`video_only: true`）。
+- 仅接入视频通道、尚未建立 DSH 会话的成员保存在 `video_accounts.json`，仍会合并进面板成员列表（`video_only: true`，显示为「未开通 DSH 对话」）。
+- 面板采用群聊模型：群主（用户）发话/派单，管理员（DSH）维护成员与转达消息，成员（Muse）对应别名。邀请、移出、合并、开通对话分别由 `/api/group/invite`、`/api/group/remove`、`/api/group/merge`、`/api/group/enable_chat` 完成；合并时会删除多余的上游视频账号。
 
 ## 3. DSH 桥接
 

@@ -21,7 +21,7 @@ import webbrowser
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import quote, unquote, urlparse
 
 import requests
 
@@ -414,6 +414,8 @@ def parse_cookie_input(text):
                 k, v = part.split("=", 1)
                 raw_cookies.append({"name": k.strip(), "value": v.strip()})
     out = {}
+    full = []
+    seen_keys = {}
     for c in raw_cookies:
         if not isinstance(c, dict):
             continue
@@ -421,13 +423,37 @@ def parse_cookie_input(text):
         value = c.get("value")
         if not name or value is None:
             continue
-        domain = str(c.get("domain") or "").strip().lower().lstrip(".")
-        if domain and not (domain == "muse.ai" or domain.endswith(".muse.ai")):
-            continue
         value = str(value)
         if not value:
             continue
-        out[name] = {"value": value,
+        # 完整保留 Cookie 对象原样（domain / path / secure / httpOnly / sameSite / expires 等），
+        # 不按域名过滤、不按同名互相覆盖：以 (name, domain, path) 区分。
+        item = {"name": name, "value": value}
+        for k in ("domain", "path", "secure", "httpOnly", "sameSite", "expirationDate",
+                  "expires", "hostOnly", "session", "storeId", "priority",
+                  "sameParty", "sourceScheme", "sourcePort"):
+            if k in c and c[k] is not None:
+                item[k] = c[k]
+        # 纯 Cookie 头（无 domain）默认归属 muse.ai
+        if not item.get("domain"):
+            item["domain"] = ".muse.ai"
+            item.setdefault("hostOnly", False)
+        if not item.get("path"):
+            item["path"] = "/"
+        key = (name, str(item.get("domain", "")).lower(), str(item.get("path", "/")))
+        if key in seen_keys:
+            full[seen_keys[key]] = item
+        else:
+            seen_keys[key] = len(full)
+            full.append(item)
+
+    # 只有 muse.ai / *.muse.ai 域的 Cookie 进入给上游用的 Cookie 头（其它域原样保留在 cookies_full 里）
+    muse_items = [c for c in full
+                  if str(c.get("domain", "")).lower().lstrip(".") == "muse.ai"
+                  or str(c.get("domain", "")).lower().lstrip(".").endswith(".muse.ai")]
+    for c in muse_items:
+        name = c["name"]
+        out[name] = {"value": c["value"],
                      "expires": _cookie_expires(c.get("expires", c.get("expirationDate")))}
     missing = [n for n in ("hatch_sess", "hatch_vml") if n not in out]
     if missing:
@@ -437,6 +463,7 @@ def parse_cookie_input(text):
         "header": "; ".join("%s=%s" % (n, out[n]["value"]) for n in out),
         "cookies": {n: out[n]["value"] for n in out},
         "expires": {n: out[n]["expires"] for n in out if out[n]["expires"]},
+        "cookies_full": full,
     }
 
 
@@ -508,7 +535,8 @@ def video_import(alias=None, cookie_text=None, label=None):
             muse2api_call("POST", "/admin/accounts/%s/cookies" % upid,
                           {"cookie_header": parsed["header"],
                            "cookies": parsed["cookies"],
-                           "expires": parsed["expires"]}, timeout=20)
+                           "expires": parsed["expires"],
+                           "cookies_full": parsed.get("cookies_full") or []}, timeout=20)
         except HubError as exc:
             if "404" not in str(exc):
                 raise
@@ -518,7 +546,8 @@ def video_import(alias=None, cookie_text=None, label=None):
                              {"label": upstream_label,
                               "cookie_header": parsed["header"],
                               "cookies": parsed["cookies"],
-                              "expires": parsed["expires"]}, timeout=20)
+                              "expires": parsed["expires"],
+                              "cookies_full": parsed.get("cookies_full") or []}, timeout=20)
         added = resp.get("added") or []
         if not added or not added[0].get("id"):
             raise HubError("上游未返回新账号 ID")
@@ -534,6 +563,249 @@ def video_import(alias=None, cookie_text=None, label=None):
     return {"ok": True, "alias": alias, "mode": mode, "source": source,
             "cookie_count": len(parsed["cookies"]), "upstream_id": upid,
             "label": upstream_label}
+
+
+# ===================== 群聊模型（群主=user，管理员=DSH，成员=Muse） =====================
+
+def _upstream_accounts():
+    try:
+        data = muse2api_call("GET", "/admin/accounts", timeout=10)
+        return data.get("accounts") or []
+    except HubError:
+        return []
+
+
+def _upstream_delete_account(upid):
+    upid = str(upid or "").strip()
+    if not upid:
+        return {"deleted": False, "id": "", "reason": "没有上游账号 ID"}
+    try:
+        muse2api_call("DELETE", "/admin/accounts/%s" % quote(upid, safe=""), timeout=20)
+        return {"deleted": True, "id": upid}
+    except HubError as exc:
+        if "404" in str(exc):
+            return {"deleted": True, "id": upid, "note": "上游已不存在"}
+        return {"deleted": False, "id": upid, "error": str(exc)}
+
+
+def _quota_signature(q):
+    """同一 Muse 账号的额度特征（套餐 + 重置日 + 已用百分比 + 额外额度），用来提示重复成员。"""
+    q = _normalize_quota(q)
+    if not q:
+        return None
+    parts = [q.get("tier_name"), q.get("reset_text"), q.get("percent_used"), q.get("topup_label")]
+    if any(p in (None, "") for p in parts):
+        return None
+    return "|".join(str(p) for p in parts)
+
+
+def _next_member_alias(accounts, vmap):
+    i = 1
+    while True:
+        cand = "m%d" % i
+        if cand not in accounts["accounts"] and cand not in vmap["accounts"]:
+            return cand
+        i += 1
+
+
+def group_invite(label=None, alias=None, mode="local", cookie=None, roles=None,
+                 with_session=True, notes=None, cwd=None):
+    """邀请一个 Muse 入群：可选同时开通 DSH 对话（桥接会话）并接入视频通道。"""
+    mode = (mode or "local").strip().lower()
+    if mode not in ("local", "cookie", "browser"):
+        raise HubError("入群方式只能是 local（读本机客户端）/ cookie（粘贴 Cookie）/ browser（先开专属浏览器登录）")
+    accounts = load_accounts()
+    vmap = load_video_accounts()
+    state = load_state()
+    alias = (alias or "").strip() or _next_member_alias(accounts, vmap)
+    if not ALIAS_RE.match(alias):
+        raise HubError("别名只能是字母/数字/_/-，最长 32 字符")
+    if alias in accounts["accounts"] or alias in vmap["accounts"]:
+        raise HubError("群里已经有成员叫 %s；换一个别名，或在成员卡片上「更新登录 / 合并重复」" % alias)
+    if mode == "cookie" and not (cookie or "").strip():
+        raise HubError("方式选了粘贴 Cookie，但内容是空的")
+    label = (label or "").strip() or alias
+    role_list = clean_roles(roles or (["general", "video"] if with_session else ["video"]))
+    if "video" not in role_list:
+        role_list.append("video")
+    sid = None
+    client = None
+    created_bridge = False
+    if with_session:
+        client = get_client()
+        cwd = (cwd or "").strip() or DEFAULT_CWD
+        created = client.create(cwd)
+        sid = created.get("sessionId") if isinstance(created, dict) else ""
+        if not sid:
+            raise HubError("session/create 没有返回 sessionId")
+        title = "Muse · %s · %s" % (alias, label)
+        try:
+            client.rename(sid, title)
+        except Exception:
+            pass
+        accounts["accounts"][alias] = {
+            "label": label, "session_id": sid, "roles": role_list,
+            "status": "active", "notes": (notes or "").strip(), "cwd": cwd,
+            "created_at": now()}
+        if not accounts.get("default"):
+            accounts["default"] = alias
+        created_bridge = True
+    imported = None
+    opened = None
+    try:
+        if mode == "browser":
+            vmap["accounts"][alias] = {"label": label, "imported_at": now(), "source": "browser_pending"}
+            save_json(VIDEO_ACCOUNTS_PATH, vmap)
+            opened = open_alias_browser(alias)
+        else:
+            imported = video_import(alias, cookie_text=(cookie or None) if mode == "cookie" else None, label=label)
+    except Exception:
+        if created_bridge:
+            accounts["accounts"].pop(alias, None)
+            if accounts.get("default") == alias:
+                accounts["default"] = next(iter(accounts["accounts"]), None)
+        fresh = load_video_accounts()
+        entry = (fresh.get("accounts") or {}).get(alias) or {}
+        if alias in (fresh.get("accounts") or {}) and not entry.get("upstream_id"):
+            fresh["accounts"].pop(alias, None)
+            save_json(VIDEO_ACCOUNTS_PATH, fresh)
+        raise
+    boot = {"sent": False, "reason": "未开通 DSH 对话"}
+    if created_bridge:
+        state.setdefault("accounts", {})[alias] = {"cursor": 0, "last_checked": None, "last_reply": None}
+        boot = boot_new_session(client, state, alias, sid, load_shared())
+        save_json(ACCOUNTS_PATH, accounts)
+        save_json(STATE_PATH, state)
+    return {"ok": True, "alias": alias, "label": label, "session_id": sid,
+            "upstream_id": (imported or {}).get("upstream_id"),
+            "mode": mode, "boot": boot, "opened": opened, "imported": imported}
+
+
+def group_remove(alias, delete_upstream=True):
+    """移出群聊：删登记（桥接 + 视频通道），可选删上游账号；DSH 会话与聊天记录保留。"""
+    alias = (alias or "").strip()
+    if not alias:
+        raise HubError("缺少成员别名")
+    accounts = load_accounts()
+    vmap = load_video_accounts()
+    state = load_state()
+    in_bridge = alias in accounts["accounts"]
+    in_video = alias in (vmap.get("accounts") or {})
+    if not in_bridge and not in_video:
+        raise HubError("群里没有成员：%s" % alias)
+    removed_upstream = []
+    if in_video:
+        vac = vmap["accounts"].pop(alias) or {}
+        save_json(VIDEO_ACCOUNTS_PATH, vmap)
+        if delete_upstream and vac.get("upstream_id"):
+            removed_upstream.append(_upstream_delete_account(vac["upstream_id"]))
+    if in_bridge:
+        accounts["accounts"].pop(alias, None)
+        if accounts.get("default") == alias:
+            accounts["default"] = next(iter(accounts["accounts"]), None)
+        save_json(ACCOUNTS_PATH, accounts)
+    if (state.get("accounts") or {}).pop(alias, None) is not None:
+        save_json(STATE_PATH, state)
+    return {"removed": alias, "had_bridge": in_bridge, "had_video": in_video,
+            "upstream_removed": removed_upstream}
+
+
+def group_merge(keep, drop):
+    """合并两个疑似同一 Muse 账号的成员：保留 keep，把 drop 的视频通道并过去并删除多余上游账号。"""
+    keep = (keep or "").strip()
+    drop = (drop or "").strip()
+    if not keep or not drop or keep == drop:
+        raise HubError("给出两个不同的成员别名：保留哪个、合并掉哪个")
+    accounts = load_accounts()
+    vmap = load_video_accounts()
+    state = load_state()
+    if drop not in accounts["accounts"] and drop not in vmap["accounts"]:
+        raise HubError("群里没有成员：%s" % drop)
+    if keep not in accounts["accounts"] and keep not in vmap["accounts"]:
+        raise HubError("群里没有成员：%s" % keep)
+    k_v = (vmap.get("accounts") or {}).get(keep)
+    d_v = (vmap.get("accounts") or {}).get(drop)
+    extra_upstream = []
+    if d_v:
+        if not k_v:
+            merged = dict(d_v)
+            merged["label"] = merged.get("label") or keep
+            vmap["accounts"][keep] = merged
+            k_v = merged
+        else:
+            k_src = k_v.get("source")
+            d_src = d_v.get("source")
+            k_ts = k_v.get("quota_checked_at") or ""
+            d_ts = d_v.get("quota_checked_at") or ""
+            swap = (d_src == "cookie_editor" and k_src != "cookie_editor") or \
+                   (k_src == d_src and d_ts > k_ts)
+            if swap:
+                old_id = k_v.get("upstream_id")
+                new_id = d_v.get("upstream_id")
+                merged = dict(d_v)
+                merged["label"] = k_v.get("label") or d_v.get("label") or keep
+                if not merged.get("quota") and k_v.get("quota"):
+                    merged["quota"] = k_v.get("quota")
+                if old_id and old_id != new_id:
+                    extra_upstream.append(old_id)
+                vmap["accounts"][keep] = merged
+                k_v = merged
+            else:
+                if d_v.get("upstream_id") and d_v.get("upstream_id") != k_v.get("upstream_id"):
+                    extra_upstream.append(d_v.get("upstream_id"))
+        vmap["accounts"].pop(drop, None)
+        save_json(VIDEO_ACCOUNTS_PATH, vmap)
+    if drop in accounts["accounts"]:
+        accounts["accounts"].pop(drop, None)
+        if accounts.get("default") == drop:
+            accounts["default"] = keep if keep in accounts["accounts"] else next(iter(accounts["accounts"]), None)
+        save_json(ACCOUNTS_PATH, accounts)
+    if (state.get("accounts") or {}).pop(drop, None) is not None:
+        save_json(STATE_PATH, state)
+    up_results = [_upstream_delete_account(x) for x in extra_upstream if x]
+    if k_v and k_v.get("upstream_id"):
+        try:
+            muse2api_call("PATCH", "/admin/accounts/%s" % quote(k_v["upstream_id"], safe=""),
+                          {"label": k_v.get("label") or keep}, timeout=15)
+        except HubError:
+            pass
+    return {"keep": keep, "drop": drop, "kept_upstream_id": (k_v or {}).get("upstream_id"),
+            "upstream_removed": up_results}
+
+
+def group_enable_chat(alias):
+    """给纯视频成员开通 DSH 对话（新建桥接会话并登记）。"""
+    alias = (alias or "").strip()
+    accounts = load_accounts()
+    vmap = load_video_accounts()
+    state = load_state()
+    if alias in accounts["accounts"]:
+        raise HubError("%s 已经开通 DSH 对话" % alias)
+    vac = (vmap.get("accounts") or {}).get(alias)
+    if not vac:
+        raise HubError("群里没有成员：%s" % alias)
+    client = get_client()
+    cwd = DEFAULT_CWD
+    created = client.create(cwd)
+    sid = created.get("sessionId") if isinstance(created, dict) else ""
+    if not sid:
+        raise HubError("session/create 没有返回 sessionId")
+    label = vac.get("label") or alias
+    title = "Muse · %s · %s" % (alias, label)
+    try:
+        client.rename(sid, title)
+    except Exception:
+        pass
+    accounts["accounts"][alias] = {
+        "label": label, "session_id": sid, "roles": ["general", "video"],
+        "status": "active", "notes": "由视频成员开通 DSH 对话", "cwd": cwd, "created_at": now()}
+    if not accounts.get("default"):
+        accounts["default"] = alias
+    state.setdefault("accounts", {})[alias] = {"cursor": 0, "last_checked": None, "last_reply": None}
+    boot = boot_new_session(client, state, alias, sid, load_shared())
+    save_json(ACCOUNTS_PATH, accounts)
+    save_json(STATE_PATH, state)
+    return {"ok": True, "alias": alias, "session_id": sid, "title": title, "boot": boot}
 
 
 def _browser_exe():
@@ -614,7 +886,24 @@ def _refresh_video_job(job):
         raw_url = MUSE2API_BASE.rstrip("/") + "/" + raw_url.lstrip("/")
     job["url"] = raw_url
     job["error"] = res.get("error")
-    job["upstream_account"] = res.get("account")
+    actual = res.get("upstream_account") or res.get("account")
+    job["upstream_account"] = actual
+    # 账号一致性核对：实际使用的上游账号必须与所选别名绑定的上游账号一致
+    try:
+        vmap = load_video_accounts()
+        expected = ((vmap.get("accounts") or {}).get(job.get("alias") or "") or {}).get("upstream_id")
+    except Exception:
+        expected = None
+    if expected and actual:
+        job["account_mismatch"] = (expected != actual)
+        if expected != actual:
+            job["account_mismatch_detail"] = "期望 %s，实际 %s" % (expected, actual)
+    else:
+        job["account_mismatch"] = None
+    if res.get("requested_account"):
+        job["requested_account"] = res.get("requested_account")
+    if res.get("diag"):
+        job["diag"] = res.get("diag")
     if res.get("api_prompt"):
         job["api_prompt"] = res["api_prompt"]
     if res.get("elapsed") is not None:
@@ -638,7 +927,12 @@ def video_overview(refresh=True):
             data = muse2api_call("GET", "/admin/accounts", timeout=10)
             for a in data.get("accounts") or []:
                 up_accounts[a.get("id")] = {"ok": a.get("ok"), "note": a.get("note"),
-                                            "enabled": a.get("enabled", True)}
+                                            "label": a.get("label"),
+                                            "enabled": a.get("enabled", True),
+                                            "needs_reauth": a.get("needs_reauth"),
+                                            "cookies_imported_at": a.get("created_at"),
+                                            "expires_at": a.get("expires_at"),
+                                            "quota": a.get("quota")}
         except HubError as exc:
             upstream_error = str(exc)
     changed = False
@@ -658,15 +952,141 @@ def video_overview(refresh=True):
     if changed:
         save_json(VIDEO_JOBS_PATH, jobs)
     rows = []
+    sigs = {}
     for alias, info in (vmap.get("accounts") or {}).items():
         up = up_accounts.get(info.get("upstream_id")) or {}
+        quota = _normalize_quota(info.get("quota")) or _normalize_quota(up.get("quota"))
+        sig = _quota_signature(quota)
+        if sig and info.get("upstream_id"):
+            sigs.setdefault(sig, []).append(alias)
+    for alias, info in (vmap.get("accounts") or {}).items():
+        up = up_accounts.get(info.get("upstream_id")) or {}
+        quota = _normalize_quota(info.get("quota")) or _normalize_quota(up.get("quota"))
+        sig = _quota_signature(quota)
+        dups = [x for x in sigs.get(sig, []) if x != alias] if sig else []
         rows.append({**info, "alias": alias, "upstream_ok": up.get("ok"),
-                     "note": up.get("note"), "enabled": up.get("enabled", True)})
+                     "upstream_label": up.get("label"),
+                     "duplicate_of": dups[0] if dups else None,
+                     "duplicate_aliases": dups,
+                     "note": up.get("note"), "enabled": up.get("enabled", True),
+                     "needs_reauth": up.get("needs_reauth"),
+                     "upstream_ok_state": up.get("ok"),
+                     "cookies_imported_at": up.get("cookies_imported_at"),
+                     "cookies_expires_at": up.get("expires_at"),
+                     "quota": quota,
+                     "quota_error": info.get("quota_error"),
+                     "quota_checked_at": info.get("quota_checked_at") or (quota or {}).get("fetched_ts")})
     job_list = sorted(jobs["jobs"].values(),
                       key=lambda j: j.get("created_at") or 0, reverse=True)[:50]
     return {"upstream_ok": upstream_ok, "upstream_error": upstream_error,
             "accounts": rows, "jobs": job_list,
             "media_dir": str(VIDEO_MEDIA_DIR)}
+
+
+def _normalize_quota(q):
+    """把上游 quota 统一成页面 quotaHtml 能直接渲染的结构。"""
+    if not isinstance(q, dict) or q.get("weekly_used_pct") is None:
+        return None
+    pct = q.get("weekly_used_pct")
+    extra = []
+    if q.get("extra_used_pct") is not None:
+        extra.append("已使用 %s%%" % q.get("extra_used_pct"))
+    if q.get("extra_left"):
+        extra.append(str(q.get("extra_left")))
+    return {
+        "source": "upstream",
+        "tier_name": q.get("plan") or q.get("tier_name") or "",
+        "percent_used": pct,
+        "used_label": "已使用 %s%%" % pct,
+        "reset_text": q.get("weekly_reset") or q.get("reset_text") or "",
+        "topup_label": " · ".join(extra),
+        "extra_expires": q.get("extra_expires"),
+        "raw": q.get("raw"),
+        "fetched_ts": q.get("checked_at") or q.get("fetched_ts") or int(time.time()),
+        "fetched_at": q.get("fetched_at") or "",
+    }
+
+
+def video_quota(alias):
+    """通过上游浏览器打开 muse.ai 设置面板读取额度（不需要登录本地 Muse 客户端）。"""
+    alias = (alias or "").strip()
+    vmap = load_video_accounts()
+    acc = (vmap.get("accounts") or {}).get(alias)
+    if acc is None:
+        raise HubError("未知视频账号别名：%s" % alias)
+    aid = acc.get("upstream_id")
+    if not aid:
+        raise HubError("别名 %s 还没有上游账号 ID；先导入 Cookie" % alias)
+    try:
+        q = muse2api_call("POST", "/admin/accounts/%s/quota" % aid, timeout=240)
+    except HubError as exc:
+        acc["quota_error"] = str(exc)
+        acc["quota_checked_at"] = now()
+        save_json(VIDEO_ACCOUNTS_PATH, vmap)
+        raise
+    quota = _normalize_quota(q)
+    if not quota:
+        err = "额度面板未读到有效数据；旧缓存未覆盖"
+        acc["quota_error"] = err
+        acc["quota_checked_at"] = now()
+        save_json(VIDEO_ACCOUNTS_PATH, vmap)
+        raise HubError(err)
+    acc["quota"] = quota
+    acc["quota_checked_at"] = now()
+    acc.pop("quota_error", None)
+    save_json(VIDEO_ACCOUNTS_PATH, vmap)
+    return quota
+
+
+def _job_media_name(job):
+    name = job.get("media_file")
+    if name:
+        return os.path.basename(str(name))
+    for key in ("url", "local_url"):
+        u = job.get(key) or ""
+        if u:
+            name = os.path.basename(urlparse(u).path)
+            if name:
+                return name
+    return ""
+
+
+def video_delete(job_id):
+    """删除一条已结束的视频任务：上游任务记录 + 上游媒体文件 + Hub 本地缓存。"""
+    job_id = (job_id or "").strip()
+    if not job_id:
+        raise HubError("缺少任务 ID")
+    jobs = load_video_jobs()
+    job = (jobs.get("jobs") or {}).get(job_id)
+    if not job:
+        raise HubError("任务不存在：%s" % job_id)
+    if job.get("status") in ("queued", "processing"):
+        raise HubError("任务还在%s，等它结束再删" % ("排队" if job.get("status") == "queued" else "生成中"))
+    errors = []
+    media_removed = []
+    try:
+        muse2api_call("DELETE", "/admin/tasks/%s" % quote(job_id, safe=""), timeout=15)
+    except HubError as exc:
+        if "404" not in str(exc):
+            errors.append("上游任务记录：%s" % exc)
+    name = _job_media_name(job)
+    if name and "/" not in name and "\\" not in name and ".." not in name:
+        try:
+            muse2api_call("DELETE", "/admin/media/%s" % quote(name, safe=""), timeout=15)
+            media_removed.append("upstream:" + name)
+        except HubError as exc:
+            if "404" not in str(exc):
+                errors.append("上游媒体：%s" % exc)
+        local = VIDEO_MEDIA_DIR / name
+        if local.is_file():
+            try:
+                local.unlink()
+                media_removed.append("hub:" + name)
+            except OSError as exc:
+                errors.append("本地缓存：%s" % exc)
+    jobs["jobs"].pop(job_id, None)
+    save_json(VIDEO_JOBS_PATH, jobs)
+    return {"deleted": True, "id": job_id, "media_removed": media_removed, "errors": errors}
 
 
 def video_generate(prompt, duration=5, size="16:9", model="muse-video", alias=None,
@@ -686,6 +1106,9 @@ def video_generate(prompt, duration=5, size="16:9", model="muse-video", alias=No
         raise HubError("画幅需为 16:9 / 9:16 / 1:1 等")
     payload = {"prompt": prompt, "model": model or "muse-video",
                "duration": duration, "size": size}
+    # 把所选账号别名传给上游：上游按别名锁定账号，不再由账号池自行挑选
+    if alias:
+        payload["account"] = str(alias)
     if images:
         payload["images"] = images
     if videos:
@@ -1060,10 +1483,21 @@ def build_overview():
         client = get_client()
     except Exception as exc:
         client_error = str(exc)
+    up_quota = {}
+    try:
+        up = muse2api_call("GET", "/admin/accounts", timeout=6)
+        for a in up.get("accounts") or []:
+            q = _normalize_quota(a.get("quota"))
+            if q:
+                up_quota[a.get("id")] = q
+    except Exception:
+        pass
     rows = []
     for alias, acc in accounts["accounts"].items():
         live, err = live_or_error(client, acc["session_id"]) if client else (None, client_error)
         st = state.get("accounts", {}).get(alias, {})
+        vac = (vmap.get("accounts") or {}).get(alias) or {}
+        vq = _normalize_quota(vac.get("quota")) or up_quota.get(vac.get("upstream_id"))
         acc_jobs = [j for j in (jobs.get("jobs") or {}).values() if j.get("account") == alias]
         acc_jobs.sort(key=lambda x: x.get("at") or "", reverse=True)
         rows.append({
@@ -1073,15 +1507,20 @@ def build_overview():
             "is_default": accounts.get("default") == alias,
             "live": live, "error": err, "last_reply": st.get("last_reply"),
             "last_checked": st.get("last_checked"), "last_boot_at": st.get("last_boot_at"),
-            "quota": st.get("quota"), "quota_error": st.get("quota_error"),
+            "quota": vq or st.get("quota"),
+            "quota_error": vac.get("quota_error") or (None if vq else st.get("quota_error")),
+            "has_video": bool(vac),
             "muse_uid": acc.get("muse_uid"),
             "video_only": False,
+            "video_source": vac.get("source"),
+            "upstream_id": vac.get("upstream_id"),
             "jobs": acc_jobs[:5],
         })
     for alias, vac in (vmap.get("accounts") or {}).items():
         if alias in accounts["accounts"]:
             continue
         st = state.get("accounts", {}).get(alias, {})
+        vq = _normalize_quota(vac.get("quota")) or up_quota.get(vac.get("upstream_id"))
         rows.append({
             "alias": alias, "label": vac.get("label") or alias,
             "session_id": None, "roles": ["video"],
@@ -1090,7 +1529,9 @@ def build_overview():
             "is_default": False, "live": None, "error": None,
             "last_reply": None, "last_checked": st.get("last_checked"),
             "last_boot_at": st.get("last_boot_at"),
-            "quota": st.get("quota"), "quota_error": st.get("quota_error"),
+            "quota": vq or st.get("quota"),
+            "quota_error": vac.get("quota_error") or (None if vq else st.get("quota_error")),
+            "has_video": True,
             "muse_uid": vac.get("muse_uid"),
             "video_only": True,
             "video_source": vac.get("source"),
@@ -1696,6 +2137,42 @@ class HubHandler(BaseHTTPRequestHandler):
                                      timeout=body.get("timeout") or None)
                 self._json(200, {"ok": True, "job": job,
                                  **video_overview(refresh=False)})
+            elif path == "/api/video/delete":
+                deleted = video_delete(body.get("id") or "")
+                self._json(200, {"ok": True, "deleted": deleted,
+                                 **video_overview(refresh=False)})
+            elif path == "/api/video/quota":
+                alias = (body.get("alias") or "").strip()
+                try:
+                    quota = video_quota(alias)
+                    self._json(200, {"ok": True, "alias": alias, "quota": quota,
+                                     "quota_error": None, **video_overview(refresh=False)})
+                except HubError as exc:
+                    self._json(200, {"ok": True, "alias": alias, "quota": None,
+                                     "quota_error": str(exc),
+                                     **video_overview(refresh=False)})
+            elif path == "/api/group/invite":
+                inv = group_invite(label=body.get("label") or None,
+                                   alias=body.get("alias") or None,
+                                   mode=body.get("mode") or "local",
+                                   cookie=body.get("cookie") or None,
+                                   roles=body.get("roles") or None,
+                                   with_session=body.get("with_session", True) is not False,
+                                   notes=body.get("notes") or None)
+                self._json(200, {"ok": True, "invited": inv,
+                                 **video_overview(refresh=False)})
+            elif path == "/api/group/remove":
+                removed = group_remove(body.get("alias") or "",
+                                       delete_upstream=body.get("delete_upstream", True) is not False)
+                self._json(200, {"ok": True, "removed": removed,
+                                 **video_overview(refresh=False)})
+            elif path == "/api/group/merge":
+                merged = group_merge(body.get("keep") or "", body.get("drop") or "")
+                self._json(200, {"ok": True, "merged": merged,
+                                 **video_overview(refresh=False)})
+            elif path == "/api/group/enable_chat":
+                chat = group_enable_chat(body.get("alias") or "")
+                self._json(200, {"ok": True, "chat": chat, **build_overview()})
             else:
                 self._json(404, {"ok": False, "error": "not found"})
         except HubError as exc:

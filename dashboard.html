@@ -71,116 +71,170 @@
   .vjob{background:#111820;border:1px solid var(--line);border-radius:9px;padding:10px}
   .vjob video{width:100%;display:block;border-radius:7px;margin:8px 0;background:#000;max-height:420px}
   .vjob-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-  .vjob .prompt{font-size:12px;color:#c9d5e2;margin:5px 0;max-height:70px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+  .vjob .prompt{font-size:12px;color:#c9d5e2;margin:5px 0;white-space:pre-wrap;word-break:break-word}
+  .vjob .prompt.collapsed{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;max-height:4.8em}
+  .vjob .prompt.expanded{max-height:260px;overflow:auto}
   .vjob .error{font-size:12px;color:#ff9b93;white-space:pre-wrap;word-break:break-word}
+  .errbox{margin:6px 0}
+  .errbox summary{cursor:pointer;color:#ff9b93;font-size:12px}
+  button.danger{border-color:#5a2a2a;color:#ff9b93}
+  button:disabled{opacity:.45;cursor:default}
+  .prompt-tools{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px}
+  .prompt-tools .actions{margin-top:0}
+  .video-acct .quota{margin:6px 0 4px}
   .video-acct{border:1px solid #223142;border-radius:7px;padding:7px 9px;margin:6px 0;background:#121a23;font-size:12px;color:var(--muted)}
   .video-acct b{color:var(--text);font-weight:600}
+  .hero{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;background:linear-gradient(180deg,#1a2532,#151c24);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:16px}
+  .hero .who{display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+  .hero .who b{font-size:16px}
+  .hero .role{color:var(--muted);font-size:12px;display:block}
+  .member-head{display:flex;gap:10px;align-items:center;margin-bottom:6px}
+  .avatar{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;background:#22384f;color:#9fd0ff;flex:none;border:1px solid #2e4a66}
+  .avatar.you{background:#3a2f1c;color:#f0c674;border-color:#5b4722}
+  .avatar.dsh{background:#1d3a2a;color:#7ee787;border-color:#2b5c40}
+  .member-head .who{flex:1;min-width:0}
+  .member-name{font-size:15px;font-weight:650}
+  .member-head .pills{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}
+  .member-head .pills .pill{margin-left:0}
+  .member-card .quota{margin:6px 0}
+  .member-card details{margin-top:8px;border:1px solid #223142;border-radius:7px;padding:6px 9px;background:#121a23}
+  .member-card details summary{cursor:pointer;color:var(--muted);font-size:12px}
+  .member-card details textarea{margin-top:6px;min-height:64px}
+  .invite-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:14px}
+  @media(max-width:820px){.invite-grid{grid-template-columns:1fr}}
+  .radio-opt{display:inline-flex;align-items:center;gap:5px;margin:0 14px 6px 0;color:var(--text);font-size:13px;cursor:pointer}
+  .radio-opt input{width:auto}
+  .member-card .roles{color:var(--muted);font-size:12px;margin:4px 0}
+  .member-card .roles b{color:var(--text);font-weight:500}
+  .vjob-title{min-width:0}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <h1>Muse Hub<small>多账号控制台 · 本机 127.0.0.1</small></h1>
+    <h1>Muse 群聊<small>群主：你 · 管理员：DSH · 本机 127.0.0.1</small></h1>
     <div>
-      <button onclick="openMuseLogin()">Muse 登录 / 切换账号</button>
       <button onclick="refresh()">刷新</button>
       <button class="primary" onclick="pollAll()">检查新回复</button>
+      <button onclick="openMuseLogin()">Muse 登录 / 切换账号</button>
     </div>
   </header>
   <div id="banner"></div>
   <div class="stats" id="stats"></div>
+  <div class="hero" id="group-hero">
+    <div class="who">
+      <div><span class="avatar you">你</span></div>
+      <div><b>群主：你（user）</b><span class="role">定方向、发话、派单</span></div>
+      <div><span class="avatar dsh">D</span></div>
+      <div><b>管理员：DSH</b><span class="role">维护成员、转达消息、汇总回复</span></div>
+    </div>
+    <div class="hint" id="group-note">正在读取群成员…</div>
+  </div>
   <div class="card" id="shared-box" style="margin-bottom:16px"></div>
+
+  <section>
+    <h2>群成员</h2>
+    <div class="hint" style="margin-bottom:10px">群里每一位 Muse 就是一位成员：一个 Muse 账号只出现一次。点「发消息」= 在群里 @它 派活；「查额度」直接从 muse.ai 网页读取；「更新登录」粘贴新的 Cookie-Editor JSON 即可续上会话；「移出群聊」只删登记，不删 DSH 聊天记录。</div>
+    <div class="grid" id="members"><div class="empty">正在读取群成员…</div></div>
+  </section>
+
+  <section class="card" id="invite-card" style="margin-top:16px">
+    <h2>邀请 Muse 入群</h2>
+    <div class="invite-grid">
+      <div>
+        <label>备注名（给人看的名字）</label>
+        <input id="inv-label" placeholder="例如 小号5 · 视频专用">
+        <div class="wb-row">
+          <div><label>别名（英文/数字，留空自动起名）</label><input id="inv-alias" placeholder="留空 → m1、m2…"></div>
+          <div style="grid-column:span 2"><label>角色</label>
+            <div>
+              <label class="role-opt"><input type="checkbox" class="inv-role" value="general" checked>通用对话</label>
+              <label class="role-opt"><input type="checkbox" class="inv-role" value="image">生图</label>
+              <label class="role-opt"><input type="checkbox" class="inv-role" value="video" checked>视频</label>
+            </div>
+          </div>
+        </div>
+        <label class="role-opt" style="margin-top:8px"><input type="checkbox" id="inv-session" checked>同时开通 DSH 对话（建一个桥接会话，成员才能在群里被 @ 派活）</label>
+        <div class="actions">
+          <button class="primary" onclick="inviteMember()">邀请入群</button>
+          <span class="hint" style="align-self:center">邀请后该 Muse 就出现在上方群成员里</span>
+        </div>
+      </div>
+      <div>
+        <label>入群方式（怎么拿到这个 Muse 的登录）</label>
+        <div>
+          <label class="radio-opt"><input type="radio" name="inv-mode" value="local" checked onchange="invModeChanged()">本机 Muse 客户端当前登录的账号</label>
+          <label class="radio-opt"><input type="radio" name="inv-mode" value="cookie" onchange="invModeChanged()">粘贴 Cookie-Editor JSON</label>
+          <label class="radio-opt"><input type="radio" name="inv-mode" value="browser" onchange="invModeChanged()">先开专属浏览器登录</label>
+        </div>
+        <div id="inv-cookie-wrap" style="display:none">
+          <label>Cookie-Editor 导出的 JSON（在已登录 muse.ai 的标签页点插件 → Export → JSON）</label>
+          <textarea id="inv-cookie" rows="4" placeholder='[{"name":"hatch_sess","value":"…","domain":".muse.ai"}]'></textarea>
+        </div>
+        <p class="hint" id="inv-mode-hint">「本机客户端」读取的是 Muse 桌面客户端当前登录的那个账号；如果它就是 primary，会提示重复，可直接点成员卡上的「合并重复」。</p>
+        <p class="hint">每个 Muse 用独立浏览器资料：点成员卡上的「打开专属浏览器」，在该窗口只登录这个账号，不要在同一浏览器里切号或退出，否则官网会注销之前的会话 Cookie。选「先开专属浏览器登录」会先建一个待登录成员并打开浏览器，登录后再回来点它的「更新登录」粘贴 Cookie。</p>
+      </div>
+    </div>
+  </section>
 
   <section class="card" id="video-workbench" style="margin-bottom:16px">
     <div class="video-head">
       <div>
-        <h2 style="margin-bottom:4px">Muse 视频工作台</h2>
-        <div class="hint">直接给 muse.ai 派视频任务：登录一次 Muse 后导入 Cookie，本页即可写提示词、选时长画幅、生成并看片，无需再等人传话。</div>
+        <h2 style="margin-bottom:4px">视频工作台</h2>
+        <div class="hint">直接给 muse.ai 派视频任务：写提示词、选时长画幅、选一位群成员出片，完成后自动出现播放器。</div>
       </div>
       <div class="actions">
         <span id="video-health"></span>
         <button class="small" onclick="refreshVideo(true)">刷新任务</button>
-        <button class="small" onclick="openMuseLogin()">Muse 登录</button>
+        <button class="small" onclick="refreshAllVideoQuota()">查全部额度</button>
       </div>
     </div>
-    <div class="wb-grid">
-      <div>
-        <label>从灵感模板快速填入（英文提示词，来自你截图里的优质例子）</label>
-        <select id="video-template" onchange="pickTemplate(this.value)">
-          <option value="">选择一条模板…</option>
-        </select>
-        <label>提示词（可直接替换成你的要求）</label>
-        <textarea id="video-prompt" rows="9" placeholder="Describe subject, setting, action beats, camera move, lighting, audio, and continuity constraints…"></textarea>
-        <div class="wb-row">
-          <div><label>时长（秒）</label><select id="video-duration"><option value="5">5</option><option value="6">6</option><option value="8">8</option><option value="10">10</option></select></div>
-          <div><label>画幅</label><select id="video-size"><option value="16:9">16:9 横屏</option><option value="9:16">9:16 竖屏</option><option value="1:1">1:1 方形</option></select></div>
-          <div><label>归属账号（仅登记）</label><select id="video-alias"><option value="">自动</option></select></div>
-        </div>
-        <label>参考图 URL（可选，每行一个）</label>
-        <textarea id="video-images" rows="2" placeholder="https://… 或 data:image/…"></textarea>
-        <div class="actions">
-          <button class="primary" onclick="generateVideo()">生成视频</button>
-          <span class="hint" style="align-self:center">提交后可继续浏览本页，任务完成后会自动出现播放器。</span>
-        </div>
-      </div>
-      <div>
-        <h2 style="margin-bottom:4px">接入 Muse 账号</h2>
-        <div id="video-accounts"><div class="empty">正在读取视频上游状态…</div></div>
-        <label>Cookie-Editor 导出的 JSON（推荐；在已登录 muse.ai 的标签页点插件 → Export → JSON，粘贴到这里）</label>
-        <textarea id="video-cookie" rows="4" placeholder='[{"name":"hatch_sess","value":"…","domain":".muse.ai"}] 或 JSON 对象'></textarea>
-        <div class="wb-row">
-          <div><label>绑定别名</label><input id="video-import-alias" placeholder="primary"></div>
-          <div style="grid-column:span 2"><label>备注名（可选）</label><input id="video-import-label" placeholder="例如 video-a · 视频专用"></div>
-        </div>
-        <div class="actions">
-          <button class="primary" onclick="importVideoCookie()">导入 Cookie-Editor JSON</button>
-          <button onclick="importVideoLocal()">自动读取本机 Muse 登录</button>
-        </div>
-        <p class="hint">Muse 登录会打开真实浏览器到 muse.ai（不是 meta.ai）；若地区被拦截，用浏览器插件 Cookie-Editor 取得 muse.ai Cookie 再粘贴导入。多账号：每个 Muse 账号用独立浏览器资料——点视频账号列表右边的「打开专用浏览器」，在该窗口只登录对应账号，不要在同一浏览器里切号或退出登录，否则官网会注销之前的会话 Cookie；登录后按别名分别导出 JSON 导入（无需先建桥接会话）。若之后想让它接 DSH 聊天/回复，再在下方「新建桥接会话」用同一别名登记。「自动读取本机 Muse 登录」读取的是当前客户端所登录的那个账号，切换账号请先在客户端切换登录。</p>
-      </div>
+    <label>从灵感模板快速填入（英文提示词）</label>
+    <select id="video-template" onchange="pickTemplate(this.value)">
+      <option value="">选择一条模板…</option>
+    </select>
+    <label>提示词（可直接替换成你的要求）</label>
+    <textarea id="video-prompt" rows="8" oninput="updatePromptCount()" placeholder="Describe subject, setting, action beats, camera move, lighting, audio, and continuity constraints…"></textarea>
+    <div class="prompt-tools">
+      <span class="hint" id="video-prompt-count">0 字符</span>
+      <span class="actions">
+        <button class="small" onclick="copyPromptBox()">复制提示词</button>
+        <button class="small" onclick="clearPromptBox()">清空</button>
+      </span>
     </div>
-    <h2 style="margin-top:16px">生成任务</h2>
+    <div class="wb-row">
+      <div><label>时长（秒）</label><select id="video-duration"><option value="5">5</option><option value="6">6</option><option value="8">8</option><option value="10">10</option></select></div>
+      <div><label>画幅</label><select id="video-size"><option value="16:9">16:9 横屏</option><option value="9:16">9:16 竖屏</option><option value="1:1">1:1 方形</option></select></div>
+      <div><label>由哪位群成员出片</label><select id="video-alias"><option value="">自动挑一个</option></select></div>
+    </div>
+    <label>参考图 URL（可选，每行一个）</label>
+    <textarea id="video-images" rows="2" placeholder="https://… 或 data:image/…"></textarea>
+    <div class="actions">
+      <button class="primary" onclick="generateVideo()">生成视频</button>
+      <span class="hint" style="align-self:center">提交后可继续浏览本页，任务完成后会自动出现播放器。</span>
+    </div>
+    <h2 style="margin-top:18px">生成任务</h2>
     <div id="video-jobs" class="video-jobs"><div class="empty">正在读取视频任务…</div></div>
   </section>
 
-  <section>
-    <h2>账号</h2>
-    <div class="grid" id="accounts"></div>
-  </section>
-
   <div class="cols">
-    <section class="card">
-      <h2>发消息 / 派单</h2>
-      <label>目标</label>
+    <section class="card" id="send-card">
+      <h2>在群里说话 / 派单</h2>
+      <label>发给谁</label>
       <select id="send-account"></select>
       <label>Job ID（可选，带上后自动加【MUSE 派单】头并记入派单表）</label>
       <input id="send-job" placeholder="例如 2026-12-18_xxx_01">
       <label>消息内容</label>
-      <textarea id="send-text" rows="7" placeholder="写给 Muse 的话，或从派单文件里复制完整提示词"></textarea>
+      <textarea id="send-text" rows="7" placeholder="写给群里某位 Muse 的话，或从派单文件里复制完整提示词"></textarea>
       <div class="actions"><button class="primary" onclick="sendMsg()">发送</button></div>
+      <p class="hint">只能发给已开通 DSH 对话的成员；纯视频成员先在它的卡片上点「开通 DSH 对话」。</p>
     </section>
 
     <section class="card">
-      <h2>新建桥接会话</h2>
-      <label>账号别名（英文/数字）</label>
-      <input id="new-alias" placeholder="例如 muse-b、video-a">
-      <label>备注名</label>
-      <input id="new-label" placeholder="例如 image-a · 备用账号">
-      <label>角色</label>
-      <div>
-        <label class="role-opt"><input type="checkbox" class="role" value="general" checked>通用</label>
-        <label class="role-opt"><input type="checkbox" class="role" value="image">生图</label>
-        <label class="role-opt"><input type="checkbox" class="role" value="video">视频</label>
-      </div>
-      <div class="actions"><button class="primary" onclick="newAccount()">新建并登记</button></div>
-      <p class="hint">会新建一个独立的 DSH 桥接会话。接着在那个 Muse 账号的「DeepSeek Harness 连接器」里接入这个会话；连接器凭据留在各自浏览器/客户端，Muse 额度令牌仅缓存于本机 credentials.json，不发送到页面。</p>
+      <h2>最近新回复</h2>
+      <div id="messages"></div>
     </section>
   </div>
-
-  <section>
-    <h2>最近新回复</h2>
-    <div id="messages"></div>
-  </section>
 
   <section>
     <h2>派单记录</h2>
@@ -285,22 +339,111 @@ async function sendMsg() {
   } catch (e) { banner(e.message, 'err'); }
 }
 
-async function newAccount() {
-  const alias = $('#new-alias').value.trim();
-  const label = $('#new-label').value.trim();
-  const roles = [...document.querySelectorAll('.role:checked')].map(x => x.value);
-  if (!alias) { banner('先填别名', 'err'); return; }
-  if (!roles.length) roles.push('general');
+function invModeChanged() {
+  const mode = (document.querySelector('input[name="inv-mode"]:checked') || {}).value || 'local';
+  const wrap = $('#inv-cookie-wrap');
+  if (wrap) wrap.style.display = mode === 'cookie' ? 'block' : 'none';
+  const hint = $('#inv-mode-hint');
+  if (hint) {
+    hint.textContent = mode === 'cookie'
+      ? '把已登录 muse.ai 的标签页用 Cookie-Editor 导出 JSON 粘贴到左边。'
+      : (mode === 'browser'
+        ? '会先建一个待登录成员并打开它专属的浏览器窗口；在里面登录这个 Muse，再用 Cookie-Editor 导出 JSON，回来点该成员的「更新登录」。'
+        : '读取 Muse 桌面客户端当前登录的账号；如果它就是 primary，会提示重复，可直接点成员卡上的「合并重复」。');
+  }
+}
+
+async function inviteMember() {
+  const label = $('#inv-label').value.trim();
+  const alias = $('#inv-alias').value.trim();
+  const mode = (document.querySelector('input[name="inv-mode"]:checked') || {}).value || 'local';
+  const cookie = ($('#inv-cookie').value || '').trim();
+  const roles = [...document.querySelectorAll('.inv-role:checked')].map(x => x.value);
+  const withSession = $('#inv-session').checked;
+  if (mode === 'cookie' && !cookie) { banner('先粘贴 Cookie-Editor 导出的 JSON', 'err'); return; }
+  if (!withSession && !roles.includes('video')) roles.push('video');
   try {
-    const d = await api('/api/new', { alias, label, roles });
-    if (d.ok === false) throw new Error(d.error || '创建失败');
-    $('#new-alias').value = '';
-    $('#new-label').value = '';
-    overview = d;
-    render();
-    const boot = d.boot || {};
-    banner('已创建 ' + d.alias + ' → ' + d.session_id + '（' + (boot.sent ? '共享库启动消息已发送' : '启动消息未发送: ' + (boot.error || boot.reason || '未知')) + '；把该会话接入对应 Muse 账号的连接器）', 'ok');
+    banner('正在邀请入群…', 'info');
+    const d = await api('/api/group/invite', { label, alias, mode, cookie, roles, with_session: withSession });
+    const inv = d.invited || {};
+    $('#inv-label').value = ''; $('#inv-alias').value = ''; $('#inv-cookie').value = '';
+    videoOverview = d;
+    await refresh();
+    renderVideo();
+    const boot = inv.boot || {};
+    const extra = withSession ? ('；DSH 对话 ' + (inv.session_id || '') + (boot.sent ? '（共享库启动消息已发送）' : '')) : '；仅视频通道';
+    banner('已邀请 ' + inv.alias + ' 入群' + extra, 'ok');
   } catch (e) { banner(e.message, 'err'); }
+}
+
+async function updateVideoLogin(alias) {
+  const ta = document.getElementById('ck_' + alias);
+  const cookie = ta ? ta.value.trim() : '';
+  if (!cookie) { banner('先把新的 Cookie-Editor JSON 粘贴到 ' + alias + ' 的更新框里', 'err'); return; }
+  try {
+    banner('正在更新 ' + alias + ' 的登录…', 'info');
+    const d = await api('/api/video/import', { alias, cookie });
+    videoOverview = d;
+    if (ta) ta.value = '';
+    await refresh();
+    renderVideo();
+    const im = d.imported || {};
+    banner('已更新 ' + alias + ' 的登录（' + (im.cookie_count || 0) + ' 条 Cookie）', 'ok');
+  } catch (e) { banner(e.message, 'err'); }
+}
+
+function memberLabel(alias) {
+  const a = (overview && (overview.accounts || []).find(x => x.alias === alias)) ||
+            (videoOverview && (videoOverview.accounts || []).find(x => x.alias === alias)) || {};
+  return a.label || alias;
+}
+
+async function removeMember(alias) {
+  const label = memberLabel(alias);
+  if (!confirm('把 ' + label + '（' + alias + '）移出群聊？\n\n会删除它的登记和视频上游账号；DSH 聊天记录保留。')) return;
+  try {
+    banner('正在移出 ' + alias + '…', 'info');
+    const d = await api('/api/group/remove', { alias, delete_upstream: true });
+    videoOverview = d;
+    await refresh();
+    renderVideo();
+    const up = ((d.removed || {}).upstream_removed || []);
+    const bad = up.filter(x => !x.deleted);
+    banner('已移出 ' + alias + (bad.length ? '（上游账号清理失败：' + bad.map(x => x.error || x.id).join('；') + '）' : ''), bad.length ? 'err' : 'ok');
+  } catch (e) { banner(e.message, 'err'); }
+}
+
+async function mergeMembers(keep, drop) {
+  if (!confirm('把 ' + drop + ' 合并到 ' + keep + '？\n\n保留 ' + keep + '，把 ' + drop + ' 的视频通道并过去，并删除多余的上游账号；' + drop + ' 的登记会被移除。')) return;
+  try {
+    banner('正在合并 ' + drop + ' → ' + keep + '…', 'info');
+    const d = await api('/api/group/merge', { keep, drop });
+    videoOverview = d;
+    await refresh();
+    renderVideo();
+    banner('已合并：' + drop + ' → ' + keep, 'ok');
+  } catch (e) { banner(e.message, 'err'); }
+}
+
+async function enableChat(alias) {
+  if (!confirm('给 ' + alias + ' 开通 DSH 对话？\n\n会新建一个桥接会话；之后把该会话接入这个 Muse 账号的「DeepSeek Harness 连接器」，它就能在群里被 @ 派活。')) return;
+  try {
+    banner('正在为 ' + alias + ' 开通 DSH 对话…', 'info');
+    const d = await api('/api/group/enable_chat', { alias });
+    overview = d;
+    await refresh();
+    banner(alias + ' 已开通 DSH 对话：' + ((d.chat || {}).session_id || ''), 'ok');
+  } catch (e) { banner(e.message, 'err'); }
+}
+
+function useMemberForSend(alias) {
+  const sel = $('#send-account');
+  if (!sel) return;
+  if (![...sel.options].some(o => o.value === alias)) { banner(alias + ' 还没开通 DSH 对话，不能直接发消息', 'err'); return; }
+  sel.value = alias;
+  const card = $('#send-card');
+  if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  banner('已选择发给：' + alias, 'ok');
 }
 
 async function setDefault(alias) {
@@ -339,11 +482,41 @@ async function syncMuse(alias) {
 
 async function refreshQuota(alias) {
   try {
-    const d = await api('/api/quota', { alias });
-    overview = d;
+    const hasVideo = videoOverview && (videoOverview.accounts || []).some(a => a.alias === alias);
+    if (!hasVideo) {
+      const d = await api('/api/quota', { alias });
+      overview = d;
+      render();
+      banner(alias + ' 额度已刷新：' + ((d.quota && d.quota.used_label) || '已更新'), 'ok');
+      return;
+    }
+    banner('正在从 muse.ai 网页读取 ' + alias + ' 的额度（不用开本地客户端）…', 'info');
+    const d = await api('/api/video/quota', { alias });
+    if (d.quota_error) throw new Error(d.quota_error);
+    videoOverview = d;
+    renderVideo();
+    overview = await api('/api/overview');
     render();
     banner(alias + ' 额度已刷新：' + ((d.quota && d.quota.used_label) || '已更新'), 'ok');
   } catch (e) { banner(e.message, 'err'); }
+}
+
+async function refreshAllVideoQuota() {
+  const list = (videoOverview && videoOverview.accounts) || [];
+  if (!list.length) { banner('还没有视频账号', 'err'); return; }
+  let okN = 0, failN = 0;
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i];
+    banner('正在查额度 ' + (i + 1) + '/' + list.length + '：' + a.alias + '…', 'info');
+    try {
+      const d = await api('/api/video/quota', { alias: a.alias });
+      videoOverview = d;
+      renderVideo();
+      if (d.quota_error) { failN++; } else { okN++; }
+    } catch (e) { failN++; }
+  }
+  try { overview = await api('/api/overview'); render(); } catch (e) {}
+  banner('额度查询完成：成功 ' + okN + '，失败 ' + failN, failN ? 'err' : 'ok');
 }
 
 function initVideoTemplates() {
@@ -359,7 +532,89 @@ function pickTemplate(id) {
   $('#video-prompt').value = t.prompt;
   $('#video-duration').value = String(t.duration);
   $('#video-size').value = t.size;
+  updatePromptCount();
   banner('已填入模板：' + t.title + '（可直接改提示词）', 'ok');
+}
+
+function updatePromptCount() {
+  const ta = $('#video-prompt');
+  const el = $('#video-prompt-count');
+  if (ta && el) el.textContent = ta.value.length + ' 字符';
+}
+
+async function copyText(text, label) {
+  try {
+    await navigator.clipboard.writeText(text);
+    banner('已复制' + (label || ''), 'ok');
+  } catch (e) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove();
+      banner('已复制' + (label || ''), 'ok');
+    } catch (e2) { banner('复制失败：' + e2.message, 'err'); }
+  }
+}
+
+function copyPromptBox() {
+  const v = $('#video-prompt').value;
+  if (!v.trim()) { banner('提示词框是空的', 'err'); return; }
+  copyText(v, '提示词');
+}
+
+function clearPromptBox() {
+  $('#video-prompt').value = '';
+  updatePromptCount();
+  banner('已清空提示词', 'ok');
+}
+
+function findJob(id) {
+  return ((videoOverview && videoOverview.jobs) || []).find(x => x.id === id);
+}
+
+function toggleJobPrompt(id) {
+  const el = document.getElementById('prompt_' + id);
+  const btn = document.getElementById('btn_prompt_' + id);
+  if (!el) return;
+  const collapsed = el.classList.toggle('collapsed');
+  el.classList.toggle('expanded', !collapsed);
+  if (btn) btn.textContent = collapsed ? '展开提示词' : '收起提示词';
+}
+
+function copyJobPrompt(id) {
+  const j = findJob(id);
+  if (!j) return;
+  copyText(j.prompt || '', '提示词');
+}
+
+function useJobPrompt(id) {
+  const j = findJob(id);
+  if (!j) return;
+  const ta = $('#video-prompt');
+  ta.value = j.prompt || '';
+  updatePromptCount();
+  if (j.duration) $('#video-duration').value = String(j.duration);
+  if (j.size) $('#video-size').value = j.size;
+  if (j.alias && [...$('#video-alias').options].some(o => o.value === j.alias)) $('#video-alias').value = j.alias;
+  const wb = $('#video-workbench');
+  if (wb) wb.scrollIntoView({behavior: 'smooth', block: 'start'});
+  banner('已把该任务的提示词填回输入框', 'ok');
+}
+
+async function deleteVideoJob(id) {
+  const j = findJob(id);
+  if (!j) return;
+  const title = (j.prompt || '').replace(/\s+/g, ' ').slice(0, 60);
+  if (!confirm('删除这条视频任务及其视频文件？\n\n' + title)) return;
+  try {
+    banner('正在删除任务与视频文件…', 'info');
+    const d = await api('/api/video/delete', { id });
+    videoOverview = d;
+    renderVideo();
+    const errs = (d.deleted && d.deleted.errors) || [];
+    banner('已删除任务 ' + id + (errs.length ? '（部分文件：' + errs.join('；') + '）' : ''), errs.length ? 'info' : 'ok');
+  } catch (e) { banner(e.message, 'err'); }
 }
 
 function fmtTs(ts) {
@@ -413,40 +668,29 @@ async function generateVideo() {
   } catch (e) { banner(e.message, 'err'); }
 }
 
-async function importVideoCookie() {
-  const cookie = $('#video-cookie').value.trim();
-  if (!cookie) { banner('先粘贴 Cookie-Editor 导出的 JSON', 'err'); return; }
-  const alias = $('#video-import-alias').value.trim();
-  const label = $('#video-import-label').value.trim();
-  try {
-    banner('正在导入 Cookie 到视频上游…', 'info');
-    const d = await api('/api/video/import', { alias: alias || undefined, cookie, label: label || undefined });
-    $('#video-cookie').value = '';
-    videoOverview = d;
-    renderVideo();
-    const im = d.imported || {};
-    banner('已导入视频账号：' + (im.alias || alias) + '（' + (im.mode === 'updated' ? '更新已有账号' : '新建上游账号') + '，' + (im.cookie_count || 0) + ' 条 Cookie）', 'ok');
-  } catch (e) { banner(e.message, 'err'); }
-}
-
-async function importVideoLocal() {
-  const alias = $('#video-import-alias').value.trim();
-  const label = $('#video-import-label').value.trim();
-  try {
-    banner('正在读取本机 Muse 客户端登录并导入视频上游…', 'info');
-    const d = await api('/api/video/import', { alias: alias || undefined, label: label || undefined });
-    videoOverview = d;
-    renderVideo();
-    const im = d.imported || {};
-    banner('已从本机 Muse 读取 Cookie 并' + (im.mode === 'updated' ? '更新' : '导入') + '：' + (im.alias || ''), 'ok');
-  } catch (e) { banner(e.message, 'err'); }
-}
-
 async function openVideoBrowser(alias) {
   try {
     await api('/api/video/browser', { alias });
     banner('已打开 ' + alias + ' 专用浏览器：在这里只登录该账号，不要切到别的账号；登录后用 Cookie-Editor 导出并导入同别名', 'ok');
   } catch (e) { banner(e.message, 'err'); }
+}
+
+function videoQuotaHtml(a) {
+  const q = a.quota;
+  if (!q) {
+    return `<div class="quota"><div class="quota-head"><b>Muse 周额度</b></div>
+      <div class="quota-meta">${esc(a.quota_error || '还没查过；点「查额度」从 muse.ai 网页直接读取，不用登录本地客户端')}</div></div>`;
+  }
+  const used = Math.max(0, Math.min(100, Number(q.percent_used) || 0));
+  const left = Math.max(0, 100 - used);
+  const fillColor = used >= 85 ? '#f85149' : (used >= 60 ? '#d29922' : '#3fb950');
+  return `<div class="quota">
+    <div class="quota-head"><b>Muse 周额度</b><span>${esc(q.tier_name || '')}</span></div>
+    <div class="bar"><div class="fill" style="width:${used}%;background:${fillColor}"></div></div>
+    <div class="quota-meta"><b>${esc(q.used_label || ('已使用 ' + used + '%'))}</b> · 剩余 ${left}% · ${esc(q.reset_text || '')}</div>
+    ${q.topup_label ? `<div class="quota-meta">额外额度：${esc(q.topup_label)}</div>` : ''}
+    <div class="quota-meta">${q.fetched_ts ? '读取于 ' + esc(fmtTs(q.fetched_ts)) : ''}${a.quota_error ? ' · <span style="color:#ff9b93">' + esc(a.quota_error) + '</span>' : ''}</div>
+  </div>`;
 }
 
 function renderVideo() {
@@ -456,25 +700,12 @@ function renderVideo() {
   if (health) health.innerHTML = v.upstream_ok
     ? '<span class="pill ok">视频上游在线</span>'
     : '<span class="pill err">视频上游离线</span>';
-  const accountsEl = $('#video-accounts');
-  if (accountsEl) {
-    const mapped = v.accounts || [];
-    accountsEl.innerHTML = mapped.length ? mapped.map(a => {
-      const state = a.upstream_ok === false
-        ? '<span class="pill err">Cookie 失效</span>'
-        : (a.upstream_ok === true ? '<span class="pill ok">在线</span>' : '<span class="pill">待检测</span>');
-      const note = a.note ? ' · ' + esc(a.note) : '';
-      return `<div class="video-acct"><b>${esc(a.alias)}</b> → 上游 ${esc(a.upstream_id)} ${state}
-        <div class="hint">${esc(a.label || '')}${note}</div>
-        <div class="actions"><button class="small" onclick="openVideoBrowser('${esc(a.alias)}')">打开专用浏览器</button></div></div>`;
-    }).join('') : '<div class="empty">还没有接入视频账号。先用下方按钮自动读取本机 Muse，或粘贴 Cookie-Editor JSON。</div>';
-  }
   const aliasSel = $('#video-alias');
   if (aliasSel) {
     const prev = aliasSel.value;
     const mapped = v.accounts || [];
-    aliasSel.innerHTML = '<option value="">自动</option>' +
-      mapped.map(a => `<option value="${esc(a.alias)}">${esc(a.alias)}</option>`).join('');
+    aliasSel.innerHTML = '<option value="">自动挑一个</option>' +
+      mapped.filter(a => a.upstream_id).map(a => `<option value="${esc(a.alias)}">${esc(a.alias)} · ${esc(a.label || a.alias)}</option>`).join('');
     if (mapped.some(a => a.alias === prev)) aliasSel.value = prev;
   }
   const jobsBox = $('#video-jobs');
@@ -493,23 +724,45 @@ function renderVideo() {
       ? `<video controls preload="metadata" src="${esc(j.local_url)}"></video>`
       : (st === 'completed' && j.url ? `<div class="actions"><a href="${esc(j.url)}" target="_blank" rel="noreferrer">在新窗口打开视频</a></div>` : '');
     const title = (j.prompt || '').replace(/\s+/g, ' ').slice(0, 48);
+    const promptText = j.prompt || '';
+    const promptLong = promptText.length > 90 || promptText.includes('\n');
+    const active = st === 'queued' || st === 'processing';
+    const errText = j.error ? String(j.error) : '';
+    const errHtml = !errText ? '' : (errText.length > 140
+      ? `<details class="errbox"><summary>错误信息（点击展开，${errText.length} 字符）</summary><div class="error">${esc(errText)}</div></details>`
+      : `<div class="error">${esc(errText)}</div>`);
+    const mediaActions = [];
+    if (j.local_url) {
+      mediaActions.push(`<a href="${esc(j.local_url)}" target="_blank" rel="noreferrer">新窗口打开</a>`);
+      mediaActions.push(`<a href="${esc(j.local_url)}" download>下载</a>`);
+    }
     return `<div class="vjob">
-      <div class="vjob-head"><b>${esc(title)}${(j.prompt || '').length > 48 ? '…' : ''}</b>${pill}</div>
-      <div class="hint">${esc(j.alias || '未登记')} · ${esc(j.duration)}s · ${esc(j.size)} · ${esc(fmtTs(j.created_at))}</div>
+      <div class="vjob-head"><b>${esc(title)}${promptText.length > 48 ? '…' : ''}</b>${pill}</div>
+      <div class="hint">${esc(j.alias || '未登记')} · ${esc(j.duration)}s · ${esc(j.size)} · ${esc(fmtTs(j.created_at))}${j.upstream_account ? ' · 实际账号 ' + esc(j.upstream_account) : ''}</div>
+      ${j.account_mismatch ? `<div class="error">账号不一致：${esc(j.account_mismatch_detail || '')}</div>` : ''}
       ${progress}
-      <div class="prompt">${esc(j.prompt || '')}</div>
+      <div class="prompt ${promptLong ? 'collapsed' : ''}" id="prompt_${esc(j.id)}">${esc(promptText)}</div>
+      <div class="actions">
+        ${promptLong ? `<button class="small" id="btn_prompt_${esc(j.id)}" onclick="toggleJobPrompt('${esc(j.id)}')">展开提示词</button>` : ''}
+        <button class="small" onclick="copyJobPrompt('${esc(j.id)}')">复制提示词</button>
+        <button class="small" onclick="useJobPrompt('${esc(j.id)}')">填入提示词框</button>
+      </div>
       ${media}
-      ${j.error ? `<div class="error">${esc(j.error)}</div>` : ''}
-      ${j.local_url ? `<div class="actions"><a href="${esc(j.local_url)}" target="_blank" rel="noreferrer">新窗口打开</a></div>` : ''}
+      ${errHtml}
+      <div class="actions">
+        ${mediaActions.join('')}
+        <button class="small danger" ${active ? 'disabled title="任务还在进行中，结束后才能删除"' : `onclick="deleteVideoJob('${esc(j.id)}')"`}>删除</button>
+      </div>
     </div>`;
   }).join('') : '<div class="empty">还没有视频任务。写一条提示词，点「生成视频」。</div>';
+  if (overview) render();
 }
 
 function quotaHtml(a) {
   const q = a.quota;
   if (!q) {
     return `<div class="quota"><div class="quota-head"><b>Muse 周额度</b></div>
-      <div class="quota-meta">${esc(a.quota_error || '未绑定 Muse 登录；在 Muse 登录后点“同步本机 Muse”')}</div></div>`;
+      <div class="quota-meta">${esc(a.quota_error || '还没查过；点「刷新额度」从 muse.ai 网页读取')}</div></div>`;
   }
   const used = Math.max(0, Math.min(100, Number(q.percent_used) || 0));
   const left = Math.max(0, 100 - used);
@@ -519,6 +772,7 @@ function quotaHtml(a) {
     <div class="bar"><div class="fill" style="width:${used}%;background:${fillColor}"></div></div>
     <div class="quota-meta"><b>${esc(q.used_label || ('已使用 ' + used + '%'))}</b> · 剩余 ${left}% · ${esc(q.reset_text || '')}</div>
     ${q.topup_label ? `<div class="quota-meta">词元：${esc(q.topup_label)}</div>` : ''}
+    ${q.fetched_ts ? `<div class="quota-meta">读取于 ${esc(fmtTs(q.fetched_ts))}</div>` : ''}
     ${a.quota_error ? `<div class="quota-meta" style="color:#ff9b93">${esc(a.quota_error)}</div>` : ''}
   </div>`;
 }
@@ -532,16 +786,76 @@ function statusBadge(acc) {
   return '<span class="pill ok">' + (busy) + '</span>';
 }
 
+function fmtClock(iso) {
+  return iso ? String(iso).replace('T', ' ').slice(5, 16) : '';
+}
+
+function memberVideo(alias) {
+  return ((videoOverview && videoOverview.accounts) || []).find(x => x.alias === alias) || null;
+}
+
+function dupPartner(alias, dupAliases) {
+  const cands = [alias, ...(dupAliases || [])];
+  const withBridge = cands.find(x => (overview.accounts || []).some(a => a.alias === x));
+  return withBridge || alias;
+}
+
+function memberStatusPills(m) {
+  const out = [];
+  const v = m.video;
+  if (m.is_default) out.push('<span class="pill default">默认</span>');
+  if (!m.video_only) {
+    if (m.status !== 'active') out.push('<span class="pill warn">已暂停</span>');
+    else if (m.error) out.push('<span class="pill err">连接异常</span>');
+    else if (m.live && m.live.running) out.push('<span class="pill warn">运行中</span>');
+    else out.push('<span class="pill ok">DSH 空闲</span>');
+  } else {
+    out.push('<span class="pill">未开通 DSH 对话</span>');
+  }
+  if (v) {
+    if (v.needs_reauth) out.push('<span class="pill err">需重新登录</span>');
+    else if (v.upstream_ok_state === false) out.push('<span class="pill err">视频检测失败</span>');
+    else if (v.upstream_ok_state === true) out.push('<span class="pill ok">视频在线</span>');
+    else if (v.source === 'browser_pending') out.push('<span class="pill warn">待登录</span>');
+    else out.push('<span class="pill">视频待检测</span>');
+  }
+  if (v && v.duplicate_of) out.push('<span class="pill warn">疑似与 ' + esc(v.duplicate_of) + ' 重复</span>');
+  return out.join('');
+}
+
+function memberQuotaHtml(m) {
+  if (m.video) {
+    if (!m.video.quota && m.video.source === 'browser_pending') {
+      return `<div class="quota"><div class="quota-head"><b>Muse 周额度</b></div><div class="quota-meta">待登录：在专属浏览器里登录后，点「更新登录」粘贴 Cookie-Editor JSON</div></div>`;
+    }
+    return videoQuotaHtml(m.video);
+  }
+  return quotaHtml(m);
+}
+
 function render() {
   if (!overview) return;
   const accounts = overview.accounts || [];
-  const active = accounts.filter(a => a.status === 'active' || a.video_only).length;
-  const busy = accounts.filter(a => a.live && a.live.running).length;
+  const vAccounts = (videoOverview && videoOverview.accounts) || [];
+  const members = [];
+  const seenMembers = new Set();
+  accounts.forEach(a => { seenMembers.add(a.alias); members.push({ ...a, video: memberVideo(a.alias) }); });
+  vAccounts.forEach(v => {
+    if (!seenMembers.has(v.alias)) {
+      seenMembers.add(v.alias);
+      members.push({ alias: v.alias, label: v.label || v.alias, video_only: true, roles: ['video'], video: v });
+    }
+  });
+  const bridgeCount = members.filter(m => !m.video_only).length;
+  const videoCount = members.filter(m => m.video).length;
+  const busy = members.filter(m => m.live && m.live.running).length;
   $('#stats').innerHTML = `
-    <div class="stat"><b>${accounts.length}</b><span>账号总数</span></div>
-    <div class="stat"><b>${active}</b><span>启用中</span></div>
-    <div class="stat"><b>${busy}</b><span>当前运行</span></div>
-    <div class="stat"><b>${esc(overview.default || '—')}</b><span>默认账号</span></div>`;
+    <div class="stat"><b>${members.length}</b><span>群成员（Muse）</span></div>
+    <div class="stat"><b>${bridgeCount}</b><span>已开通 DSH 对话</span></div>
+    <div class="stat"><b>${videoCount}</b><span>已接入视频通道</span></div>
+    <div class="stat"><b>${busy}</b><span>DSH 当前运行</span></div>`;
+  const note = $('#group-note');
+  if (note) note.innerHTML = `群成员 <b>${members.length}</b> 位 · 默认成员 <b>${esc(overview.default || '—')}</b> · 视频上游 <b>${videoOverview ? (videoOverview.upstream_ok ? '在线' : '离线') : '…'}</b>`;
 
   const sh = overview.shared || {};
   const scfg = sh.config || {};
@@ -555,62 +869,82 @@ function render() {
       <b>本地版本</b> ${esc(sloc.commit || '未克隆')}</div>
     <div class="hint">${repoHtml} · 派单与新建账号会自动附带“共享库必读”；发消息默认按 shared.json 的 inject_on_send。</div>`;
 
-  const box = $('#accounts');
-  if (!accounts.length) {
-    box.innerHTML = '<div class="empty">还没有账号。用右侧「新建桥接会话」或命令行 bind 添加。</div>';
-  } else {
-    box.innerHTML = accounts.map(a => {
-      const live = a.live || {};
-      const q = (live.queue || []).length;
-      const jobs = a.jobs || [];
-      const isVideoOnly = !!a.video_only;
-      const previewText = a.last_reply ? esc(a.last_reply.preview || '') : '';
-      const previewHtml = isVideoOnly ? '' : (a.last_reply
-        ? `<div class="preview">${previewText}</div>`
-        : '<div class="empty">还没有检查过新回复</div>');
-      const err = a.error ? `<div class="hint" style="color:#ff9b93">${esc(a.error)}</div>` : '';
-      const sessionLine = isVideoOnly ? '未建桥接会话 · 仅视频生成与额度' : esc(a.session_id || '');
-      const mainRows = isVideoOnly
-        ? `<b>角色</b> 视频 · <b>模式</b> 纯视频（未建桥接会话） · <b>上游 ID</b> ${esc(a.upstream_id || '—')}`
-        : `<b>角色</b> ${esc((a.roles || []).join(' / ') || '—')} ·
-          <b>队列</b> ${q} ·
-          <b>DSH</b> ${live.running ? 'running' : (a.error ? 'error' : 'idle')} ·
-          <b>共享库</b> ${a.last_boot_at ? esc(String(a.last_boot_at).replace('T', ' ').slice(5, 16)) : '未注入'}`;
-      const actions = isVideoOnly
-        ? `<button class="small" onclick="refreshQuota('${esc(a.alias)}')">刷新额度</button>
-          <button class="small" onclick="syncMuse('${esc(a.alias)}')">同步本机 Muse</button>`
-        : `<button class="small" onclick="setDefault('${esc(a.alias)}')">设为默认</button>
-          <button class="small" onclick="toggle('${esc(a.alias)}')">${a.status === 'active' ? '暂停' : '启用'}</button>
-          <button class="small" onclick="refreshQuota('${esc(a.alias)}')">刷新额度</button>
-          <button class="small" onclick="syncMuse('${esc(a.alias)}')">同步本机 Muse</button>`;
-      return `<div class="card">
-        <div class="acct-top">
-          <div><span class="acct-name">${esc(a.alias)}</span>
-            ${a.is_default ? '<span class="pill default">默认</span>' : ''}
-            <div class="acct-label">${esc(a.label)}</div></div>
-          <div>${statusBadge(a)}</div>
-        </div>
-        <div class="mono">${sessionLine}</div>
-        <div class="rows">
-          ${mainRows}
-        </div>
-        ${err}
-        ${quotaHtml(a)}
-        ${previewHtml}
-        <div class="actions">
-          ${actions}
-        </div>
-      </div>`;
-    }).join('');
+  const box = $('#members');
+  if (box) {
+    if (!members.length) {
+      box.innerHTML = '<div class="empty">群里还没有 Muse 成员。用下方「邀请 Muse 入群」添加第一位。</div>';
+    } else {
+      box.innerHTML = members.map(m => {
+        const v = m.video || null;
+        const alias = m.alias;
+        const label = m.label || alias;
+        const initial = String(label || alias).trim().charAt(0).toUpperCase() || 'M';
+        const q = m.live && m.live.queue ? m.live.queue.length : 0;
+        const roles = (m.roles || []).join(' / ') || '—';
+        const sessionLine = m.video_only
+          ? '<span style="color:#e3b341">未开通</span>'
+          : `<span class="mono">${esc(m.session_id || '')}</span>${q ? ' · 队列 ' + q : ''}${m.last_boot_at ? ' · 共享库 ' + esc(fmtClock(m.last_boot_at)) : ' · 共享库未注入'}`;
+        const videoLine = v
+          ? (v.upstream_id
+            ? `<span class="mono">${esc(v.upstream_id)}</span> · ${esc(v.upstream_label || v.label || '')} · 来源 ${esc(v.source || '—')}`
+            : '待登录（还没有上游账号）')
+          : '<span style="color:#8b98a8">未接入视频</span>';
+        const previewHtml = m.video_only || !m.last_reply ? '' :
+          `<div class="preview">${esc(m.last_reply.preview || '')}</div>`;
+        const err = m.error ? `<div class="hint" style="color:#ff9b93">${esc(m.error)}</div>` : '';
+        const acts = [];
+        if (!m.video_only) acts.push(`<button class="small" onclick="useMemberForSend('${esc(alias)}')">发消息</button>`);
+        acts.push(`<button class="small" onclick="refreshQuota('${esc(alias)}')">查额度</button>`);
+        if (v) acts.push(`<button class="small" onclick="openVideoBrowser('${esc(alias)}')">打开专属浏览器</button>`);
+        if (m.video_only) acts.push(`<button class="small" onclick="enableChat('${esc(alias)}')">开通 DSH 对话</button>`);
+        if (!m.video_only) {
+          acts.push(`<button class="small" onclick="setDefault('${esc(alias)}')">设为默认</button>`);
+          acts.push(`<button class="small" onclick="toggle('${esc(alias)}')">${m.status === 'active' ? '暂停' : '启用'}</button>`);
+        }
+        if (v && v.duplicate_aliases && v.duplicate_aliases.length) {
+          const keep = dupPartner(alias, v.duplicate_aliases);
+          const drop = keep === alias
+            ? (v.duplicate_aliases.find(x => (overview.accounts || []).some(a => a.alias === x)) || v.duplicate_aliases[0])
+            : alias;
+          acts.push(`<button class="small" onclick="mergeMembers('${esc(keep)}','${esc(drop)}')">合并重复（保留 ${esc(keep)}）</button>`);
+        }
+        acts.push(`<button class="small danger" onclick="removeMember('${esc(alias)}')">移出群聊</button>`);
+        const ck = v
+          ? `<details><summary>更新登录（粘贴新的 Cookie-Editor JSON）</summary>
+              <textarea id="ck_${esc(alias)}" rows="3" placeholder='[{"name":"hatch_sess","value":"…","domain":".muse.ai"}]'></textarea>
+              <div class="actions"><button class="small" onclick="updateVideoLogin('${esc(alias)}')">更新登录</button></div>
+            </details>`
+          : '';
+        return `<div class="card member-card">
+          <div class="member-head">
+            <div class="avatar">${esc(initial)}</div>
+            <div class="who">
+              <div class="member-name">${esc(label)} <span class="hint">别名 ${esc(alias)}</span></div>
+              <div class="hint">角色：${esc(roles)}</div>
+            </div>
+            <div class="pills">${memberStatusPills(m)}</div>
+          </div>
+          <div class="rows"><b>DSH 对话</b> ${sessionLine}</div>
+          <div class="rows"><b>视频通道</b> ${videoLine}</div>
+          ${err}
+          ${memberQuotaHtml(m)}
+          ${previewHtml}
+          <div class="actions">${acts.join('')}</div>
+          ${ck}
+        </div>`;
+      }).join('');
+    }
   }
 
   const sel = $('#send-account');
-  const cur = sel.value;
-  const opts = ['<option value="auto">auto · 自动选空闲账号（视频）</option>', '<option value="all">all · 发给所有启用账号</option>'];
-  accounts.forEach(a => opts.push(`<option value="${esc(a.alias)}">${esc(a.alias)} · ${esc(a.label)}</option>`));
-  if (!opts.some(o => o.includes(`value="${esc(cur)}"`))) opts.unshift(`<option value="${esc(overview.default || 'auto')}">${esc(overview.default || 'auto')}（默认）</option>`);
-  sel.innerHTML = opts.join('');
-  if (cur) sel.value = cur;
+  if (sel) {
+    const cur = sel.value;
+    const opts = ['<option value="auto">auto · 自动挑一个空闲的（视频）</option>', '<option value="all">all · 发给所有已开通对话的成员</option>'];
+    members.filter(m => !m.video_only).forEach(m => opts.push(`<option value="${esc(m.alias)}">${esc(m.alias)} · ${esc(m.label || m.alias)}</option>`));
+    members.filter(m => m.video_only).forEach(m => opts.push(`<option value="" disabled>${esc(m.alias)} · ${esc(m.label || m.alias)}（未开通 DSH 对话）</option>`));
+    sel.innerHTML = opts.join('');
+    if (cur && [...sel.options].some(o => o.value === cur)) sel.value = cur;
+  }
 
   const msgsBox = $('#messages');
   const items = [];
@@ -621,11 +955,11 @@ function render() {
       items.push(`<div class="msg"><div class="msg-head"><span>${esc(alias)} · seq ${esc(m.seq)}</span></div><pre>${esc((m.text || '').slice(0, 4000))}</pre></div>`);
     });
   });
-  msgsBox.innerHTML = items.length ? items.join('') : '<div class="empty">点右上角「检查新回复」，这里会列出各账号的新回复。</div>';
+  if (msgsBox) msgsBox.innerHTML = items.length ? items.join('') : '<div class="empty">点右上角「检查新回复」，这里会列出各成员的新回复。</div>';
 
   const tbody = $('#jobs');
   const jobs = overview.jobs || [];
-  tbody.innerHTML = jobs.length ? jobs.map(j => `<tr>
+  if (tbody) tbody.innerHTML = jobs.length ? jobs.map(j => `<tr>
     <td class="mono">${esc(j.job)}</td>
     <td>${esc(j.account)}</td>
     <td>${j.status === 'delivered' ? '<span class="pill ok">已交付</span>' : '<span class="pill">已派单</span>'}</td>
@@ -634,6 +968,8 @@ function render() {
 }
 
 initVideoTemplates();
+updatePromptCount();
+invModeChanged();
 refresh();
 refreshVideo(false);
 </script>

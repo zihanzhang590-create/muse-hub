@@ -38,6 +38,9 @@
       "session_id": "session-...",
       "roles": ["general", "video"],
       "status": "active",
+      "video_only": false,
+      "video_source": "cookie_editor",
+      "upstream_id": "a1b2c3d4e5f6",
       "live": { "running": false, "queue": [] },
       "quota": {
         "percent_used": 32,
@@ -88,11 +91,28 @@
   "accounts": [
     {
       "alias": "primary",
-      "label": "主账号",
+      "label": "primary · 主账号",
+      "upstream_label": "primary · 主账号",
       "upstream_id": "a1b2c3d4e5f6",
+      "source": "cookie_editor",
+      "imported_at": "2026-12-19T21:00:00+08:00",
       "enabled": true,
+      "needs_reauth": false,
+      "upstream_ok_state": true,
       "note": "会话有效",
-      "muse_uid": "1234567890"
+      "duplicate_of": null,
+      "duplicate_aliases": [],
+      "quota": {
+        "source": "upstream_browser",
+        "tier_name": "Muse 免费版",
+        "percent_used": 32,
+        "used_label": "已使用 32%",
+        "reset_text": "周限额重置时间：12月23日",
+        "topup_label": "已使用 0%（剩余 40 亿个词元）",
+        "extra_expires": "从不过期",
+        "fetched_at": "2026-12-19T21:00:00+08:00"
+      },
+      "quota_checked_at": "2026-12-19T21:00:00+08:00"
     }
   ],
   "jobs": [
@@ -100,9 +120,14 @@
       "id": "task_xxxxxxxxxxxx",
       "alias": "primary",
       "prompt": "...",
+      "duration": 5,
+      "size": "16:9",
       "status": "completed",
       "progress": 100,
-      "local_url": "/video_media/xxxxxxxx.mp4"
+      "local_url": "/video_media/xxxxxxxx.mp4",
+      "upstream_account": "a1b2c3d4e5f6",
+      "requested_account": "primary",
+      "account_mismatch": false
     }
   ]
 }
@@ -230,6 +255,70 @@
 响应返回新任务与最新视频总览；任务会在后台继续轮询上游，完成后由 `/api/video/overview` 返回 `local_url`。
 
 ---
+
+### `POST /api/video/delete`
+
+删除一条已结束的视频任务：上游任务记录、上游媒体文件与 Hub 本地缓存一并清理。排队中（`queued`）或生成中（`processing`）的任务会返回 400。
+
+```json
+{ "id": "task_xxxxxxxxxxxx" }
+```
+
+### `POST /api/video/quota`
+
+通过上游浏览器打开 muse.ai 设置面板，读取该成员对应 Muse 账号的周额度并缓存到 `video_accounts.json`（不依赖本机 Muse 客户端登录态）。
+
+```json
+{ "alias": "primary" }
+```
+
+返回 `{ "ok": true, "alias": "primary", "quota": { ... }, "quota_error": null, ...video_overview }`。
+
+### `POST /api/group/invite`
+
+邀请一位 Muse 入群：可选同时开通 DSH 对话（新建桥接会话）并接入视频通道。
+
+```json
+{
+  "label": "小号A",
+  "alias": "m1",
+  "mode": "cookie",
+  "cookie": "[{\"name\": \"hatch_sess\", \"value\": \"...\", \"domain\": \".muse.ai\"}]",
+  "roles": ["general", "video"],
+  "with_session": true
+}
+```
+
+- `alias` 留空时自动分配 `m1`、`m2`…；别名只能是字母/数字/`_`/`-`，最长 32 字符。
+- `mode`：`local`（读取本机 Muse 客户端当前登录）、`cookie`（粘贴 Cookie-Editor JSON/请求头）、`browser`（先登记为待登录并打开专属浏览器）。
+- `with_session`：`false` 时只接视频通道，不建 DSH 会话。
+- 返回 `{ "ok": true, "invited": { "alias", "label", "session_id", "upstream_id", "mode", "boot", "opened", "imported" }, ...video_overview }`。
+
+### `POST /api/group/remove`
+
+移出群聊：删除成员登记（桥接 + 视频通道），可选删除上游视频账号；DSH 会话与聊天记录保留。
+
+```json
+{ "alias": "m1", "delete_upstream": true }
+```
+
+### `POST /api/group/merge`
+
+合并两个疑似同一 Muse 账号的成员：保留 `keep`，把 `drop` 的视频通道并过去，删除多余的上游账号并移除 `drop` 的登记。合并时优先保留 `cookie_editor` 来源或最近查询过额度的视频通道。
+
+```json
+{ "keep": "primary", "drop": "1" }
+```
+
+### `POST /api/group/enable_chat`
+
+给纯视频成员（未开通 DSH 对话）新建桥接会话并登记，之后可正常 `send` / `dispatch`。
+
+```json
+{ "alias": "m1" }
+```
+
+返回 `{ "ok": true, "chat": { ... }, ...build_overview }`。
 
 ## PowerShell 调用示例
 
