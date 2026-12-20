@@ -4,6 +4,12 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### Changed
+
+- **致谢与许可补充**：`patches/` 增加上游 MIT 许可副本 `LICENSE.muse2api`，README 说明补丁引用上游上下文片段及「与上游项目、muse.ai 无隶属关系」。
+
 ## [1.1.0] - 2026-12-19
 
 ### Added

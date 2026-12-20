@@ -605,13 +605,15 @@ Muse 网页端常见上限约为 **1280×720 / 24fps / 10 秒**。要求 4K 或 
 
 ## 第三方项目与致谢
 
-本项目的视频工作台集成以以下开源项目为基础，仅通过本机 HTTP API 调用上游，不包含其源码：
+本项目的视频工作台集成以以下开源项目为基础，通过本机 HTTP API 调用上游，不打包上游源码：
 
 - **[LIUFelix2004/museAPI-video](https://github.com/LIUFelix2004/museAPI-video)** —— 把 muse.ai 网页端能力包装为自托管视频创作平台（平台 UI、账号池与上游集成参考）。
 - **[czg86389-hub/muse2api](https://github.com/czg86389-hub/muse2api)** —— MuseAPI-Video 复用的 MIT 许可上游（浏览器 + CDP 驱动 muse.ai 的 API 层）。
 - 额度展示字段与格式参考了 **LIUFelix2004/museAPI-video** 的实现。
 
-上游补丁见 [patches/muse2api-auto-approve-share.patch](patches/muse2api-auto-approve-share.patch)：自动批准生成后公开分享授权卡片，并直接通过 HTTP 下载公开 MP4 链接。
+上游补丁见 [patches/muse2api-auto-approve-share.patch](patches/muse2api-auto-approve-share.patch)：自动批准生成后公开分享授权卡片，并直接通过 HTTP 下载公开 MP4 链接。补丁引用了上游 `engine.py` 的少量上下文片段，按 MIT 许可保留其版权声明，上游许可副本见 [patches/LICENSE.muse2api](patches/LICENSE.muse2api)。
+
+本项目与上述项目及 muse.ai 均无隶属关系，也未获其官方背书。
 
 ---
 
